@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>个人管理系统</title>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@600;700;900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+  :root{
+    --bg:#E7DFC6; --panel:#F6F1E1; --card:#FBF8EE; --card-deep:#F1EAD3;
+    --ink:#2A2416; --ink-soft:#8A8065; --border:#DED4B4; --border-soft:#E8E0C8;
+    --amber:#E8A93C; --amber-deep:#C9880F; --amber-tint:#F6E7C4;
+    --charcoal:#2A2416; --cream-btn:#EFE8D2;
+    --danger:#B0492F;
+    --display:'Noto Serif SC', serif;
+    --sans:'Inter','Hiragino Sans','Noto Sans JP',-apple-system,sans-serif;
+    --mono:'JetBrains Mono', Consolas, monospace;
+  }
+  *{ box-sizing:border-box; }
+  body{ margin:0; font-family:var(--sans); background:var(--bg); color:var(--ink);
+    background-image: repeating-linear-gradient(45deg, rgba(255,255,255,.045) 0 2px, transparent 2px 9px); }
+  button{ font-family:inherit; }
+  ::-webkit-scrollbar{ width:8px; height:8px; }
+  ::-webkit-scrollbar-thumb{ background:#CFC5A3; border-radius:8px; }
+
+  .f-field{ margin-bottom:13px; }
+  .f-field label{ display:block; font-family:var(--mono); font-size:10.5px; color:var(--ink-soft); margin-bottom:5px; letter-spacing:.08em; }
+  .f-field input, .f-field textarea{
+    width:100%; padding:11px 13px; border:1.5px solid var(--border); border-radius:10px; font-size:14.5px;
+    background:#FFFDF4; font-family:var(--sans); color:var(--ink);
+  }
+  .f-field input:focus, .f-field textarea:focus{ outline:none; border-color:var(--amber-deep); }
+  .btn{ font-weight:600; font-size:13.5px; padding:10px 16px; border-radius:20px; cursor:pointer; border:1.5px solid var(--border); background:var(--cream-btn); color:var(--ink); }
+  .btn:hover{ border-color:var(--ink-soft); }
+  .btn-primary{ background:var(--amber); color:#2A1D04; border-color:var(--amber); font-weight:700; }
+  .btn-primary:hover{ background:var(--amber-deep); }
+
+  /* ---------- lock screen ---------- */
+  #lock-screen{ position:fixed; inset:0; background:var(--bg); display:flex; align-items:center; justify-content:center; z-index:200;
+    background-image: repeating-linear-gradient(45deg, rgba(255,255,255,.045) 0 2px, transparent 2px 9px); }
+  .lock-card{ background:var(--panel); border:1px solid var(--border); border-radius:18px; padding:42px 38px; text-align:center; box-shadow:0 24px 60px rgba(42,36,22,.14); width:min(340px,90vw); }
+  .lock-icon{ font-size:32px; }
+  .lock-title{ font-family:var(--display); font-weight:900; font-size:22px; margin:12px 0 4px; }
+  .lock-sub{ font-size:12.5px; color:var(--ink-soft); margin-bottom:18px; }
+  .lock-input{ width:100%; padding:12px; border:1.5px solid var(--border); border-radius:10px; font-size:16px; text-align:center; letter-spacing:.25em; margin-bottom:8px; background:#FFFDF4; }
+  .lock-input:focus{ outline:none; border-color:var(--amber-deep); }
+  .lock-error{ color:var(--danger); font-size:12px; min-height:16px; margin-bottom:8px; }
+  .lock-btn{ width:100%; background:var(--charcoal); color:#F6F1E1; border:none; padding:12px; border-radius:22px; font-weight:700; font-size:14px; cursor:pointer; }
+  .lock-btn:hover{ background:#443B26; }
+
+  /* ---------- app shell : outer museum frame ---------- */
+  .app{ display:flex; min-height:100vh; max-width:1220px; margin:26px auto; background:var(--panel);
+    border:1px solid var(--border); border-radius:16px; overflow:hidden; box-shadow:0 30px 70px rgba(42,36,22,.16); min-height:calc(100vh - 52px); }
+  .sidebar{ width:225px; flex-shrink:0; background:var(--panel); border-right:1px solid var(--border-soft); display:flex; flex-direction:column; padding:24px 14px; }
+  .brand{ display:flex; align-items:center; gap:10px; padding:0 8px 20px; }
+  .brand .mark{ width:36px; height:36px; border-radius:12px; background:var(--charcoal); position:relative; }
+  .brand .mark::after{ content:'••'; position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--amber); font-size:13px; letter-spacing:2px; }
+  .brand span{ font-family:var(--display); font-weight:900; font-size:18px; letter-spacing:.02em; }
+  .nav-item{ display:flex; align-items:center; gap:9px; padding:9px 12px; border-radius:9px; color:var(--ink-soft); font-weight:600; font-size:13px; cursor:pointer; margin-bottom:2px; }
+  .nav-item.active{ background:var(--charcoal); color:#F3ECD8; }
+  .nav-dot{ width:8px; height:8px; border-radius:3px; background:var(--amber); }
+  .sidebar-spacer{ flex:1; }
+  .cloud-status{ display:flex; align-items:center; gap:7px; font-family:var(--mono); font-size:10.5px; color:#7A6A34; background:var(--amber-tint); border:1px solid #EAD9A8; padding:8px 10px; border-radius:9px; font-weight:600; letter-spacing:.02em; }
+  .cloud-dot{ width:6px; height:6px; border-radius:50%; background:var(--amber-deep); flex-shrink:0; }
+
+  .main{ flex:1; padding:28px 32px 60px; overflow-x:hidden; }
+  .topbar{ display:flex; justify-content:space-between; align-items:flex-end; margin-bottom:20px; flex-wrap:wrap; gap:14px; }
+  .topbar h1{ font-family:var(--display); font-weight:900; font-size:27px; margin:0 0 4px; letter-spacing:.01em; }
+  .topbar .date-sub{ font-family:var(--mono); font-size:11px; color:var(--ink-soft); letter-spacing:.05em; }
+  .new-btn{ background:var(--amber); color:#2A1D04; border:none; padding:11px 20px; border-radius:22px; font-weight:700; font-size:13.5px; cursor:pointer; box-shadow:0 3px 0 rgba(42,36,22,.14); }
+  .new-btn:hover{ background:var(--amber-deep); }
+
+  .stat-grid{ display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:24px; }
+  .stat-card{ border-radius:13px; padding:15px 16px 13px; background:var(--card); border:1px solid var(--border-soft); }
+  .stat-card .s-label{ font-family:var(--mono); font-size:9.5px; font-weight:600; color:var(--ink-soft); letter-spacing:.14em; text-transform:uppercase; }
+  .stat-card .s-value{ font-family:var(--display); font-size:27px; font-weight:900; margin-top:5px; color:var(--ink); }
+  .stat-a .s-value{ color:var(--ink); } .stat-b .s-value{ color:var(--amber-deep); }
+  .stat-c .s-value{ color:var(--ink); } .stat-d .s-value{ color:var(--amber-deep); }
+
+  .filter-row{ display:flex; gap:10px; align-items:center; margin-bottom:16px; flex-wrap:wrap; }
+  .search-input{ flex:1; min-width:180px; padding:10px 15px; border:1.5px solid var(--border); border-radius:22px; background:#FFFDF4; font-size:13.5px; color:var(--ink); }
+  .search-input:focus{ outline:none; border-color:var(--amber-deep); }
+  .search-input::placeholder{ color:#B3A783; }
+  .tag-chip{ font-size:11.5px; font-weight:600; padding:6px 12px; border-radius:20px; border:1.5px solid var(--border); background:var(--cream-btn); color:var(--ink-soft); cursor:pointer; }
+  .tag-chip.active{ background:var(--charcoal); color:#F3ECD8; border-color:var(--charcoal); }
+
+  .card-grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:13px; }
+  .entry-card{ background:var(--card); border:1px solid var(--border-soft); border-radius:14px; padding:16px 17px; cursor:pointer; transition:box-shadow .15s, transform .15s, border-color .15s; }
+  .entry-card:hover{ box-shadow:0 12px 26px rgba(42,36,22,.12); transform:translateY(-2px); border-color:var(--border); }
+  .entry-card .e-date{ font-family:var(--mono); font-size:10px; color:var(--ink-soft); letter-spacing:.08em; }
+  .entry-card .e-title{ font-family:var(--display); font-weight:700; font-size:15.5px; margin:6px 0 6px; line-height:1.35; }
+  .entry-card .e-snippet{ font-size:12.5px; color:var(--ink-soft); line-height:1.55; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; margin-bottom:10px; }
+  .entry-card .e-tags{ display:flex; gap:6px; flex-wrap:wrap; }
+  .entry-card .e-tags span{ font-size:10.5px; font-weight:600; background:var(--amber-tint); color:#7A5A12; padding:2px 9px; border-radius:10px; }
+  .empty-hint{ text-align:center; padding:60px 20px; color:var(--ink-soft); }
+  .empty-hint h3{ font-family:var(--display); color:var(--ink); font-size:18px; }
+
+  .overlay{ position:fixed; inset:0; background:rgba(42,36,22,.45); display:flex; align-items:center; justify-content:center; z-index:60; padding:20px; }
+  .modal{ background:var(--panel); border:1px solid var(--border); width:min(620px,94vw); max-height:88vh; overflow-y:auto; border-radius:16px; padding:28px 30px; }
+  .modal-top{ display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:14px; }
+  .modal-top .m-tag{ font-family:var(--mono); font-size:10.5px; color:#7A5A12; background:var(--amber-tint); padding:5px 11px; border-radius:14px; letter-spacing:.06em; }
+  .modal .close-x{ background:none; border:none; font-size:20px; color:var(--ink-soft); cursor:pointer; line-height:1; }
+  .view-title{ font-family:var(--display); font-weight:900; font-size:23px; margin:0 0 8px; }
+  .view-meta{ display:flex; gap:8px; flex-wrap:wrap; font-size:12px; color:var(--ink-soft); margin-bottom:16px; border-bottom:1px dashed var(--border); padding-bottom:14px; }
+  .view-meta .tag{ background:var(--cream-btn); padding:3px 10px; border-radius:12px; color:#7A5A12; font-weight:600; }
+  .render-body{ font-size:14.5px; line-height:1.8; }
+  .render-body img{ max-width:100%; border-radius:10px; margin:10px 0; border:1px solid var(--border); }
+  .render-body pre{ background:#2A2416; color:#EFE7CD; padding:14px; border-radius:10px; overflow-x:auto; font-family:var(--mono); font-size:12.5px; }
+  .render-body code{ font-family:var(--mono); font-size:.9em; background:var(--card-deep); padding:1px 5px; border-radius:4px; }
+  .render-body pre code{ background:none; padding:0; }
+  .render-body blockquote{ border-left:3px solid var(--amber); margin:0; padding:4px 14px; color:var(--ink-soft); background:var(--card-deep); border-radius:0 8px 8px 0; }
+  .modal-actions-row{ display:flex; gap:8px; margin-top:20px; justify-content:flex-end; }
+  .row2{ display:flex; gap:12px; }
+  .row2 > div{ flex:1; }
+  .dropzone{ border:1.5px dashed var(--border); border-radius:12px; padding:10px 12px; font-size:11.5px; color:var(--ink-soft); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px; background:var(--card-deep); }
+  .dropzone.drag{ border-color:var(--amber-deep); background:var(--amber-tint); }
+  #bodyInput{ width:100%; min-height:260px; padding:13px; border:1.5px solid var(--border); border-radius:12px; font-family:var(--mono); font-size:13px; line-height:1.6; resize:vertical; background:#FFFDF4; color:var(--ink); }
+  /* attachments */
+  .att-list{ display:flex; flex-direction:column; gap:6px; margin-top:8px; }
+  .att-item{ display:flex; align-items:center; gap:10px; background:var(--card-deep); border:1px solid var(--border-soft); border-radius:10px; padding:8px 12px; font-size:12.5px; }
+  .att-item .att-name{ flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
+  .att-item .att-size{ font-family:var(--mono); font-size:10.5px; color:var(--ink-soft); flex-shrink:0; }
+  .att-item .att-del{ color:var(--danger); cursor:pointer; font-weight:700; flex-shrink:0; }
+  a.att-dl{ display:inline-flex; align-items:center; gap:8px; background:var(--card-deep); border:1px solid var(--border-soft); border-radius:10px; padding:9px 14px; font-size:12.5px; font-weight:600; color:var(--ink); text-decoration:none; margin:4px 6px 0 0; }
+  a.att-dl:hover{ border-color:var(--amber-deep); }
+  /* flashcards */
+  .fc-stage{ display:flex; flex-direction:column; align-items:center; gap:16px; }
+  .fc-card{ width:min(520px,100%); min-height:280px; background:var(--card); border:1px solid var(--border);
+    border-radius:18px; padding:34px 30px; cursor:pointer; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; text-align:center; box-shadow:0 14px 34px rgba(42,36,22,.12); }
+  .fc-type{ font-family:var(--mono); font-size:10.5px; color:#7A5A12; background:var(--amber-tint); padding:4px 12px; border-radius:12px; letter-spacing:.08em; margin-bottom:16px; }
+  .fc-jp{ font-family:var(--display); font-size:19px; line-height:1.8; font-weight:700; }
+  .fc-meaning{ font-size:14.5px; line-height:1.8; color:var(--ink); margin-top:14px; border-top:1px dashed var(--border); padding-top:14px; width:100%; }
+  .fc-hint{ font-family:var(--mono); font-size:10.5px; color:var(--ink-soft); margin-top:18px; letter-spacing:.06em; }
+  .fc-progress{ font-family:var(--mono); font-size:11.5px; color:var(--ink-soft); letter-spacing:.08em; }
+  .fc-controls{ display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
+  .toast{ position:fixed; bottom:22px; right:22px; background:var(--charcoal); color:#F6F1E1; padding:10px 18px; border-radius:12px; font-size:13px; font-weight:600; z-index:100; opacity:0; transition:opacity .25s; }
+  .toast.show{ opacity:1; }
+  @media (max-width:840px){
+    .app{ flex-direction:column; margin:0; border-radius:0; min-height:100vh; }
+    .sidebar{ width:100%; flex-direction:row; align-items:center; padding:14px 16px; gap:12px; border-right:none; border-bottom:1px solid var(--border-soft); }
+    .sidebar-spacer{ display:none; }
+    .brand span{ display:none; }
+    .nav-item{ padding:8px 13px; border:1.5px solid var(--border); border-radius:20px; margin-bottom:0; font-size:12.5px; flex-shrink:0; }
+    .nav-item.active{ border-color:var(--charcoal); }
+    .cloud-status{ margin-left:auto; }
+    .main{ padding:18px; }
+    .stat-grid{ grid-template-columns:repeat(2,1fr); }
+  }
+</style>
+</head>
+<body>
+
+<div id="lock-screen">
+  <div class="lock-card">
+    <div class="lock-icon">🔒</div>
+    <div class="lock-title">个人管理系统</div>
+    <div class="lock-sub">请输入密码解锁（和生词本相同）</div>
+    <input type="password" class="lock-input" id="lock-input" placeholder="密码" inputmode="numeric" />
+    <div class="lock-error" id="lock-error"></div>
+    <button class="lock-btn" onclick="tryUnlock()">解锁</button>
+  </div>
+</div>
+
+<div class="app" id="app-content" style="display:none;">
+  <div class="sidebar">
+    <div class="brand"><div class="mark"></div><span>个人管理系统</span></div>
+    <div class="nav-item active" id="nav-logs" onclick="switchView('logs')"><span class="nav-dot"></span><span class="nav-label">工作记录</span></div>
+    <div class="nav-item" id="nav-vocab" onclick="switchView('vocab')"><span class="nav-dot"></span><span class="nav-label">词汇积累</span></div>
+    <div class="sidebar-spacer"></div>
+    <div class="cloud-status"><span class="cloud-dot"></span><span id="statusText">已自动保存</span></div>
+  </div>
+  <div class="main" id="mainContent"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const LOCK_PASSWORD = '202600';
+const firebaseConfig = {
+  apiKey: "AIzaSyChb-7dhcIBl_kN5xrRxDGDSSbv81niRms",
+  authDomain: "study-notes-84a1c.firebaseapp.com",
+  projectId: "study-notes-84a1c",
+  storageBucket: "study-notes-84a1c.firebasestorage.app",
+  messagingSenderId: "196247538374",
+  appId: "1:196247538374:web:0e6eebe8659a9da038e5c7"
+};
+let db = null, col = null, colV = null, cloudOK = false;
+try{
+  if(typeof firebase !== 'undefined'){
+    firebase.initializeApp(firebaseConfig);
+    db = firebase.firestore();
+    col = db.collection('worklogEntries');
+    colV = db.collection('worklogVocab');
+    cloudOK = true;
+  }
+}catch(e){ console.error('firebase init failed', e); }
+let entries = [];
+let vocabEntries = [];
+let activeTag = null;
+let activeVType = null;
+let currentView = 'logs';
+let unsubscribe = null;
+let unsubscribeV = null;
+const VTYPES = ['句子','词组','语法'];
+
+function showApp(){
+  document.getElementById('lock-screen').style.display = 'none';
+  document.getElementById('app-content').style.display = 'flex';
+  startSync();
+}
+function tryUnlock(){
+  const input = document.getElementById('lock-input');
+  const err = document.getElementById('lock-error');
+  if(input.value === LOCK_PASSWORD){
+    try{ localStorage.setItem('worklog_unlocked','1'); }catch(e){}
+    showApp();
+  } else {
+    err.textContent = '密码不正确，请重试';
+    input.value = '';
+    input.focus();
+  }
+}
+document.addEventListener('keydown', (e)=>{
+  if(e.key === 'Enter' && document.getElementById('lock-screen').style.display !== 'none') tryUnlock();
+});
+(function checkUnlocked(){
+  try{ if(localStorage.getItem('worklog_unlocked')==='1'){ window.addEventListener('load', showApp); } }catch(e){}
+})();
+
+function toast(msg, isErr){
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.style.background = isErr ? 'var(--danger)' : 'var(--ink)';
+  t.classList.add('show');
+  clearTimeout(t._timer);
+  t._timer = setTimeout(()=>t.classList.remove('show'), 2400);
+}
+function escapeHtml(s){ return (s||'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function fmtDate(d){
+  const dt = new Date(d+'T00:00:00');
+  if(isNaN(dt)) return d;
+  return `${dt.getFullYear()}.${String(dt.getMonth()+1).padStart(2,'0')}.${String(dt.getDate()).padStart(2,'0')}`;
+}
+function weekdayZh(){ return ['周日','周一','周二','周三','周四','周五','周六'][new Date().getDay()]; }
+function todayStr(){ return new Date().toISOString().slice(0,10); }
+function snippetOf(body){
+  return (body||'').replace(/!\[[^\]]*\]\([^)]*\)/g,'').replace(/[#*`>_\-]/g,'').replace(/\n+/g,' ').trim().slice(0,110);
+}
+
+marked.setOptions({ breaks:true, highlight:function(code,lang){
+  try{ return hljs.highlight(code, {language: lang||'plaintext'}).value; }catch(e){ return code; }
+}});
+
+/* ---------------- storage: Firestore realtime sync ---------------- */
+function startSync(){
+  if(unsubscribe) return;
+  if(!cloudOK){
+    document.getElementById('statusText').textContent = '预览模式（部署后自动同步）';
+    renderMainContent();
+    return;
+  }
+  document.getElementById('statusText').textContent = '同步中…';
+  unsubscribe = col.onSnapshot(snap=>{
+    entries = snap.docs.map(d=>({id:d.id, ...d.data()}));
+    document.getElementById('statusText').textContent = '已同步 · 多设备实时共享';
+    renderMainContent();
+  }, err=>{
+    console.error(err);
+    document.getElementById('statusText').textContent = '同步出错';
+    toast('云端同步出错：' + err.message, true);
+  });
+  unsubscribeV = colV.onSnapshot(snap=>{
+    vocabEntries = snap.docs.map(d=>({id:d.id, ...d.data()}));
+    if(currentView==='vocab') renderMainContent();
+  }, err=>{ console.error(err); });
+}
+
+function switchView(v){
+  currentView = v;
+  document.getElementById('nav-logs').classList.toggle('active', v==='logs');
+  document.getElementById('nav-vocab').classList.toggle('active', v==='vocab');
+  renderMainContent();
+}
+
+/* ---------------- main content ---------------- */
+function renderMainContent(){
+  if(currentView==='vocab'){ renderVocabContent(); return; }
+  const el = document.getElementById('mainContent');
+  const total = entries.length;
+  const weekAgo = new Date(); weekAgo.setDate(weekAgo.getDate()-7);
+  const thisWeek = entries.filter(e=> new Date(e.date) >= weekAgo).length;
+  const tagCount = new Set(entries.flatMap(e=>e.tags||[])).size;
+  const days = new Set(entries.map(e=>e.date));
+  let streak = 0;
+  for(let i=0;i<365;i++){
+    const d = new Date(); d.setDate(d.getDate()-i);
+    const ds = d.toISOString().slice(0,10);
+    if(days.has(ds)) streak++; else if(i>0) break; else continue;
+  }
+  el.innerHTML = `
+    <div class="topbar">
+      <div>
+        <h1>工作记录</h1>
+        <div class="date-sub">${fmtDate(todayStr())} · ${weekdayZh()} · 今天也记一笔</div>
+      </div>
+      <button class="new-btn" onclick="openEditor(null)">＋ 新建条目</button>
+    </div>
+    <div class="stat-grid">
+      <div class="stat-card stat-a"><div class="s-label">总记录数</div><div class="s-value">${total}</div></div>
+      <div class="stat-card stat-b"><div class="s-label">本周记录</div><div class="s-value">${thisWeek}</div></div>
+      <div class="stat-card stat-c"><div class="s-label">标签数</div><div class="s-value">${tagCount}</div></div>
+      <div class="stat-card stat-d"><div class="s-label">连续记录天数</div><div class="s-value">${streak}</div></div>
+    </div>
+    <div class="filter-row">
+      <input class="search-input" id="searchInput" placeholder="搜索标题 / 内容…" oninput="renderList()">
+      <div id="tagFilterRow" style="display:flex;gap:8px;flex-wrap:wrap;"></div>
+    </div>
+    <div class="card-grid" id="cardGrid"></div>
+  `;
+  renderTagFilter();
+  renderList();
+}
+function renderTagFilter(){
+  const tags = [...new Set(entries.flatMap(e=>e.tags||[]))];
+  document.getElementById('tagFilterRow').innerHTML = tags.map(t=>
+    `<span class="tag-chip ${activeTag===t?'active':''}" onclick="toggleTag('${t.replace(/'/g,"\\'")}')">${escapeHtml(t)}</span>`
+  ).join('');
+}
+function toggleTag(t){ activeTag = activeTag===t?null:t; renderTagFilter(); renderList(); }
+function renderList(){
+  const grid = document.getElementById('cardGrid');
+  if(!grid) return;
+  const q = (document.getElementById('searchInput')?.value||'').toLowerCase();
+  const sorted = [...entries].sort((a,b)=> (b.date||'').localeCompare(a.date||'') || (b.id||'').localeCompare(a.id||''));
+  const filtered = sorted.filter(e=>{
+    if(activeTag && !(e.tags||[]).includes(activeTag)) return false;
+    if(!q) return true;
+    return (e.title||'').toLowerCase().includes(q) || (e.body||'').toLowerCase().includes(q) || (e.tags||[]).join(',').toLowerCase().includes(q);
+  });
+  if(filtered.length===0){
+    grid.innerHTML = `<div class="empty-hint" style="grid-column:1/-1;"><h3>还没有内容</h3><p>点右上角"新建条目"开始记录</p></div>`;
+    return;
+  }
+  grid.innerHTML = filtered.map(e=>`
+    <div class="entry-card" onclick="openView('${e.id}')">
+      <div class="e-date">${fmtDate(e.date)}</div>
+      <div class="e-title">${escapeHtml(e.title||'（无标题）')}</div>
+      <div class="e-snippet">${escapeHtml(snippetOf(e.body)) || '（无正文预览）'}</div>
+      <div class="e-tags">${(e.tags||[]).map(t=>`<span>#${escapeHtml(t)}</span>`).join('')}</div>
+    </div>`).join('');
+}
+
+/* ---------------- view / edit modal ---------------- */
+function closeModal(){ document.getElementById('modalRoot')?.remove(); }
+function openView(id){
+  const e = entries.find(x=>x.id===id);
+  if(!e) return;
+  const wrap = document.createElement('div');
+  wrap.id='modalRoot';
+  wrap.innerHTML = `
+  <div class="overlay" onclick="if(event.target===this) closeModal()">
+    <div class="modal">
+      <div class="modal-top">
+        <span class="m-tag">${fmtDate(e.date)}</span>
+        <button class="close-x" onclick="closeModal()">✕</button>
+      </div>
+      <div class="view-title">${escapeHtml(e.title||'（无标题）')}</div>
+      <div class="view-meta">${(e.tags||[]).map(t=>`<span class="tag">#${escapeHtml(t)}</span>`).join('')}</div>
+      <div class="render-body">${marked.parse(e.body||'')}</div>
+      ${(e.attachments&&e.attachments.length)?`
+      <div style="margin-top:16px;border-top:1px dashed var(--border);padding-top:12px;">
+        ${e.attachments.map(a=>`<a class="att-dl" href="${a.dataUrl}" download="${escapeHtml(a.name)}">📎 ${escapeHtml(a.name)} <span style="font-family:var(--mono);font-size:10px;color:var(--ink-soft);">${fmtSize(a.size||0)}</span></a>`).join('')}
+      </div>`:''}
+      <div class="modal-actions-row">
+        <button class="btn" onclick="closeModal(); openEditor('${id}')">编辑</button>
+        <button class="btn" style="color:var(--danger);border-color:var(--danger);" onclick="deleteEntry('${id}')">删除</button>
+      </div>
+    </div>
+  </div>`;
+  document.body.appendChild(wrap);
+  hljs.highlightAll();
+}
+function openEditor(id){
+  const e = id ? entries.find(x=>x.id===id) : {date: todayStr(), title:'', tags:[], body:''};
+  const wrap = document.createElement('div');
+  wrap.id='modalRoot';
+  wrap.innerHTML = `
+  <div class="overlay" onclick="if(event.target===this) closeModal()">
+    <div class="modal">
+      <div class="modal-top">
+        <span class="m-tag">${id?'编辑条目':'新建条目'}</span>
+        <button class="close-x" onclick="closeModal()">✕</button>
+      </div>
+      <div class="row2">
+        <div class="f-field"><label>日期</label><input type="date" id="dateInput" value="${e.date}"></div>
+        <div class="f-field" style="flex:2"><label>标题（可选）</label><input type="text" id="titleInput" value="${escapeHtml(e.title||'')}" placeholder="今天做了什么"></div>
+      </div>
+      <div class="f-field"><label>标签（可选，逗号分隔）</label><input type="text" id="tagsInput" value="${(e.tags||[]).join(', ')}" placeholder="例如: Java, 培训"></div>
+      <div class="f-field">
+        <label>内容（支持粘贴文字 / 代码 / 截图）</label>
+        <div class="dropzone" id="dropzone">
+          <span>粘贴截图（Ctrl+V）或点击选择图片</span>
+          <button class="btn" onclick="document.getElementById('fileInput').click()">选择图片</button>
+          <input type="file" id="fileInput" accept="image/*" multiple style="display:none">
+        </div>
+        <textarea id="bodyInput" placeholder="今天的复盘内容…">${escapeHtml(e.body||'')}</textarea>
+      </div>
+      <div class="f-field">
+        <label>附件（小文件，单个 600KB 以内，如小PDF/文本；大文件建议放云盘贴链接）</label>
+        <div class="dropzone">
+          <span>Word/PDF/任意小文件</span>
+          <button class="btn" onclick="document.getElementById('attFileInput').click()">添加附件</button>
+          <input type="file" id="attFileInput" multiple style="display:none">
+        </div>
+        <div class="att-list" id="attList"></div>
+      </div>
+      <div class="modal-actions-row">
+        <button class="btn" onclick="closeModal()">取消</button>
+        <button class="btn btn-primary" onclick="commitEntry('${id||''}')">保存</button>
+      </div>
+    </div>
+  </div>`;
+  document.body.appendChild(wrap);
+  pendingAttachments = (e.attachments||[]).slice();
+  renderAttList();
+  setupAttachmentHandlers();
+  setupImageHandlers();
+}
+
+let pendingAttachments = [];
+const ATT_MAX = 600*1024;
+function fmtSize(n){ return n>1024*1024 ? (n/1024/1024).toFixed(1)+'MB' : Math.round(n/1024)+'KB'; }
+function renderAttList(){
+  const el = document.getElementById('attList');
+  if(!el) return;
+  el.innerHTML = pendingAttachments.map((a,i)=>`
+    <div class="att-item">
+      <span>📎</span>
+      <span class="att-name">${escapeHtml(a.name)}</span>
+      <span class="att-size">${fmtSize(a.size||0)}</span>
+      <span class="att-del" onclick="pendingAttachments.splice(${i},1);renderAttList()">✕</span>
+    </div>`).join('');
+}
+function setupAttachmentHandlers(){
+  const input = document.getElementById('attFileInput');
+  if(!input) return;
+  input.addEventListener('change', ev=>{
+    [...ev.target.files].forEach(f=>{
+      if(f.size > ATT_MAX){
+        toast(`「${f.name}」太大（${fmtSize(f.size)}），超过 600KB。大文件请放 Google Drive 后贴链接`, true);
+        return;
+      }
+      const totalNow = pendingAttachments.reduce((sum,a)=>sum+(a.size||0),0);
+      if(totalNow + f.size > ATT_MAX){
+        toast('这条记录的附件总量已接近上限，放不下了。可以分成多条记录，或大文件用云盘链接', true);
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = e2=>{
+        pendingAttachments.push({name:f.name, type:f.type||'application/octet-stream', size:f.size, dataUrl:e2.target.result});
+        renderAttList();
+        toast('附件已添加：' + f.name);
+      };
+      reader.readAsDataURL(f);
+    });
+    input.value = '';
+  });
+}
+async function commitEntry(id){
+  const date = document.getElementById('dateInput').value || todayStr();
+  const title = document.getElementById('titleInput').value.trim();
+  const tags = document.getElementById('tagsInput').value.split(',').map(s=>s.trim()).filter(Boolean);
+  const body = document.getElementById('bodyInput').value;
+  const attachments = pendingAttachments;
+  if(!cloudOK){
+    if(id){ Object.assign(entries.find(x=>x.id===id)||{}, {date,title,tags,body,attachments}); }
+    else{ entries.push({id:'e_'+Date.now(), date,title,tags,body,attachments}); }
+    toast('预览模式：已临时保存（部署到正式网址后才会存到云端）');
+    closeModal(); renderMainContent();
+    return;
+  }
+  try{
+    if(id){
+      await col.doc(id).set({date,title,tags,body,attachments}, {merge:true});
+    }else{
+      await col.add({date,title,tags,body,attachments,createdAt: firebase.firestore.FieldValue.serverTimestamp()});
+    }
+    toast('已保存到云端');
+    closeModal();
+  }catch(e){
+    console.error(e);
+    toast('保存失败：' + e.message, true);
+  }
+}
+async function deleteEntry(id){
+  if(!confirm('确定删除这条日志吗？')) return;
+  if(!cloudOK){
+    entries = entries.filter(x=>x.id!==id);
+    toast('已删除（预览模式）'); closeModal(); renderMainContent();
+    return;
+  }
+  try{
+    await col.doc(id).delete();
+    toast('已删除');
+    closeModal();
+  }catch(e){
+    toast('删除失败：' + e.message, true);
+  }
+}
+
+
+/* ---------------- vocab view ---------------- */
+function renderVocabContent(){
+  const el = document.getElementById('mainContent');
+  const total = vocabEntries.length;
+  const cnt = t => vocabEntries.filter(v=>v.vtype===t).length;
+  el.innerHTML = `
+    <div class="topbar">
+      <div>
+        <h1>词汇积累</h1>
+        <div class="date-sub">日语表达 · 整句 / 词组 / 语法</div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn" style="border-radius:22px;" onclick="startFlashcards()">🃏 闪卡复习</button>
+        <button class="new-btn" onclick="openVocabEditor(null)">＋ 收录表达</button>
+      </div>
+    </div>
+    <div class="stat-grid">
+      <div class="stat-card stat-a"><div class="s-label">总收录</div><div class="s-value">${total}</div></div>
+      <div class="stat-card stat-b"><div class="s-label">句子</div><div class="s-value">${cnt('句子')}</div></div>
+      <div class="stat-card stat-c"><div class="s-label">词组</div><div class="s-value">${cnt('词组')}</div></div>
+      <div class="stat-card stat-d"><div class="s-label">语法</div><div class="s-value">${cnt('语法')}</div></div>
+    </div>
+    <div class="filter-row">
+      <input class="search-input" id="vSearchInput" placeholder="搜索原文 / 释义…" oninput="renderVocabList()">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        ${VTYPES.map(t=>`<span class="tag-chip ${activeVType===t?'active':''}" onclick="toggleVType('${t}')">${t}</span>`).join('')}
+      </div>
+    </div>
+    <div class="card-grid" id="vocabGrid" style="grid-template-columns:1fr;"></div>
+  `;
+  renderVocabList();
+}
+function toggleVType(t){ activeVType = activeVType===t?null:t; renderVocabContent(); }
+function renderVocabList(){
+  const grid = document.getElementById('vocabGrid');
+  if(!grid) return;
+  const q = (document.getElementById('vSearchInput')?.value||'').toLowerCase();
+  const sorted = [...vocabEntries].sort((a,b)=> (b.date||'').localeCompare(a.date||'') || (b.id||'').localeCompare(a.id||''));
+  const filtered = sorted.filter(v=>{
+    if(activeVType && v.vtype!==activeVType) return false;
+    if(!q) return true;
+    return (v.jp||'').toLowerCase().includes(q) || (v.meaning||'').toLowerCase().includes(q);
+  });
+  if(filtered.length===0){
+    grid.innerHTML = `<div class="empty-hint"><h3>还没有收录</h3><p>点右上角"收录表达"，把今天遇到的日语表达存进来</p></div>`;
+    return;
+  }
+  grid.innerHTML = filtered.map(v=>`
+    <div class="entry-card" onclick="openVocabView('${v.id}')">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
+        <div class="e-date">${fmtDate(v.date)}</div>
+        <span style="font-size:10.5px;font-weight:600;background:var(--amber-tint);color:#7A5A12;padding:2px 9px;border-radius:10px;flex-shrink:0;">${escapeHtml(v.vtype||'')}</span>
+      </div>
+      <div class="e-title" lang="ja" style="font-size:15px;line-height:1.6;">${escapeHtml(v.jp||'')}</div>
+      <div class="e-snippet">${escapeHtml(v.meaning||'')}</div>
+    </div>`).join('');
+}
+function openVocabView(id){
+  const v = vocabEntries.find(x=>x.id===id);
+  if(!v) return;
+  const wrap = document.createElement('div');
+  wrap.id='modalRoot';
+  wrap.innerHTML = `
+  <div class="overlay" onclick="if(event.target===this) closeModal()">
+    <div class="modal">
+      <div class="modal-top">
+        <span class="m-tag">${escapeHtml(v.vtype||'')} · ${fmtDate(v.date)}</span>
+        <button class="close-x" onclick="closeModal()">✕</button>
+      </div>
+      <div class="view-title" lang="ja" style="font-size:19px;line-height:1.7;">${escapeHtml(v.jp||'')}</div>
+      <div class="render-body">${marked.parse(v.meaning||'')}</div>
+      <div class="modal-actions-row">
+        <button class="btn" onclick="closeModal(); openVocabEditor('${id}')">编辑</button>
+        <button class="btn" style="color:var(--danger);border-color:var(--danger);" onclick="deleteVocab('${id}')">删除</button>
+      </div>
+    </div>
+  </div>`;
+  document.body.appendChild(wrap);
+}
+function openVocabEditor(id){
+  const v = id ? vocabEntries.find(x=>x.id===id) : {date: todayStr(), vtype:'句子', jp:'', meaning:''};
+  const wrap = document.createElement('div');
+  wrap.id='modalRoot';
+  wrap.innerHTML = `
+  <div class="overlay" onclick="if(event.target===this) closeModal()">
+    <div class="modal">
+      <div class="modal-top">
+        <span class="m-tag">${id?'编辑表达':'收录表达'}</span>
+        <button class="close-x" onclick="closeModal()">✕</button>
+      </div>
+      <div class="row2">
+        <div class="f-field"><label>日期</label><input type="date" id="vDateInput" value="${v.date}"></div>
+        <div class="f-field"><label>类型</label>
+          <div style="display:flex;gap:8px;padding-top:4px;">
+            ${VTYPES.map(t=>`<span class="tag-chip vtype-pick ${v.vtype===t?'active':''}" data-t="${t}" onclick="pickVType(this)">${t}</span>`).join('')}
+          </div>
+        </div>
+      </div>
+      <div class="f-field"><label>日语原文（句子 / 词组 / 语法句型）</label>
+        <textarea id="vJpInput" lang="ja" style="min-height:90px;font-family:var(--sans);font-size:15px;line-height:1.7;">${escapeHtml(v.jp||'')}</textarea>
+      </div>
+      <div class="f-field"><label>释义 / 用法备注（中文，可留空）</label>
+        <textarea id="vMeaningInput" style="min-height:90px;font-family:var(--sans);">${escapeHtml(v.meaning||'')}</textarea>
+      </div>
+      <div class="modal-actions-row">
+        <button class="btn" onclick="closeModal()">取消</button>
+        <button class="btn btn-primary" onclick="commitVocab('${id||''}')">保存</button>
+      </div>
+    </div>
+  </div>`;
+  document.body.appendChild(wrap);
+}
+function pickVType(el){
+  document.querySelectorAll('.vtype-pick').forEach(x=>x.classList.remove('active'));
+  el.classList.add('active');
+}
+async function commitVocab(id){
+  const date = document.getElementById('vDateInput').value || todayStr();
+  const vtype = document.querySelector('.vtype-pick.active')?.dataset.t || '句子';
+  const jp = document.getElementById('vJpInput').value.trim();
+  const meaning = document.getElementById('vMeaningInput').value.trim();
+  if(!jp){ toast('日语原文不能为空', true); return; }
+  if(!cloudOK){
+    if(id){ Object.assign(vocabEntries.find(x=>x.id===id)||{}, {date,vtype,jp,meaning}); }
+    else{ vocabEntries.push({id:'v_'+Date.now(), date,vtype,jp,meaning}); }
+    toast('预览模式：已临时保存'); closeModal(); renderVocabContent();
+    return;
+  }
+  try{
+    if(id){ await colV.doc(id).set({date,vtype,jp,meaning}, {merge:true}); }
+    else{ await colV.add({date,vtype,jp,meaning,createdAt: firebase.firestore.FieldValue.serverTimestamp()}); }
+    toast('已保存到云端');
+    closeModal();
+  }catch(e){
+    console.error(e);
+    toast('保存失败：' + e.message, true);
+  }
+}
+async function deleteVocab(id){
+  if(!confirm('确定删除这条表达吗？')) return;
+  if(!cloudOK){
+    vocabEntries = vocabEntries.filter(x=>x.id!==id);
+    toast('已删除（预览模式）'); closeModal(); renderVocabContent();
+    return;
+  }
+  try{
+    await colV.doc(id).delete();
+    toast('已删除');
+    closeModal();
+  }catch(e){
+    toast('删除失败：' + e.message, true);
+  }
+}
+
+/* ---------------- flashcards ---------------- */
+let fcDeck = [], fcIndex = 0, fcRevealed = false;
+function startFlashcards(){
+  let pool = activeVType ? vocabEntries.filter(v=>v.vtype===activeVType) : [...vocabEntries];
+  if(pool.length===0){ toast('还没有可复习的内容，先收录几条表达吧', true); return; }
+  // shuffle
+  for(let i=pool.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [pool[i],pool[j]]=[pool[j],pool[i]]; }
+  fcDeck = pool; fcIndex = 0; fcRevealed = false;
+  renderFlashcard();
+}
+function renderFlashcard(){
+  const el = document.getElementById('mainContent');
+  const v = fcDeck[fcIndex];
+  el.innerHTML = `
+    <div class="topbar">
+      <div>
+        <h1>闪卡复习</h1>
+        <div class="date-sub">${activeVType ? '仅复习：'+activeVType : '全部类型'} · 已打乱顺序</div>
+      </div>
+      <button class="btn" style="border-radius:22px;" onclick="renderVocabContent()">✕ 退出复习</button>
+    </div>
+    <div class="fc-stage">
+      <div class="fc-progress">${fcIndex+1} / ${fcDeck.length}</div>
+      <div class="fc-card" onclick="fcFlip()">
+        <div class="fc-type">${escapeHtml(v.vtype||'')}</div>
+        <div class="fc-jp" lang="ja">${escapeHtml(v.jp||'')}</div>
+        ${fcRevealed ? `<div class="fc-meaning">${marked.parse(v.meaning||'（没有填写释义）')}</div>` : `<div class="fc-hint">点击卡片 显示释义</div>`}
+      </div>
+      <div class="fc-controls">
+        <button class="btn" ${fcIndex===0?'disabled style="opacity:.4;border-radius:22px;"':'style="border-radius:22px;"'} onclick="fcPrev()">← 上一张</button>
+        <button class="btn btn-primary" style="border-radius:22px;" onclick="fcFlip()">${fcRevealed?'隐藏释义':'显示释义'}</button>
+        <button class="btn" style="border-radius:22px;" onclick="fcNext()">${fcIndex===fcDeck.length-1?'完成 ✓':'下一张 →'}</button>
+      </div>
+    </div>`;
+}
+function fcFlip(){ fcRevealed = !fcRevealed; renderFlashcard(); }
+function fcPrev(){ if(fcIndex>0){ fcIndex--; fcRevealed=false; renderFlashcard(); } }
+function fcNext(){
+  if(fcIndex < fcDeck.length-1){ fcIndex++; fcRevealed=false; renderFlashcard(); }
+  else{ toast('这一轮复习完成 🎉'); renderVocabContent(); }
+}
+
+/* ---------------- image paste / upload ---------------- */
+function setupImageHandlers(){
+  const dz = document.getElementById('dropzone');
+  const ta = document.getElementById('bodyInput');
+  const fileInput = document.getElementById('fileInput');
+  ['dragover','dragenter'].forEach(ev=>dz.addEventListener(ev, e=>{ e.preventDefault(); dz.classList.add('drag'); }));
+  ['dragleave','drop'].forEach(ev=>dz.addEventListener(ev, e=>{ e.preventDefault(); dz.classList.remove('drag'); }));
+  dz.addEventListener('drop', e=>{ handleFiles(e.dataTransfer.files); });
+  fileInput.addEventListener('change', e=>{ handleFiles(e.target.files); });
+  ta.addEventListener('paste', e=>{
+    const items = e.clipboardData.items;
+    for(const item of items){
+      if(item.type.startsWith('image/')){ e.preventDefault(); handleFiles([item.getAsFile()]); }
+    }
+  });
+}
+function handleFiles(files){
+  [...files].forEach(f=>{
+    if(!f.type.startsWith('image/')) return;
+    const reader = new FileReader();
+    reader.onload = ev=>{
+      const img = new Image();
+      img.onload = ()=>{
+        const maxW = 900;
+        const scale = Math.min(1, maxW/img.width);
+        const canvas = document.createElement('canvas');
+        canvas.width = img.width*scale; canvas.height = img.height*scale;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img,0,0,canvas.width,canvas.height);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.6);
+        insertAtCursor(`\n![截图](${dataUrl})\n`);
+        toast('图片已插入');
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(f);
+  });
+}
+function insertAtCursor(text){
+  const ta = document.getElementById('bodyInput');
+  const start = ta.selectionStart, end = ta.selectionEnd;
+  ta.value = ta.value.slice(0,start) + text + ta.value.slice(end);
+  ta.selectionStart = ta.selectionEnd = start + text.length;
+  ta.focus();
+}
+
+
+</script>
+</body>
+</html>
